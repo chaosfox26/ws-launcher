@@ -28,6 +28,22 @@ Download from the [latest release](https://github.com/chaosfox26/ws-launcher/rel
 
 Then press **Install** (about 17.7 GB, resumable) or point **Game Directory** at a WildStar folder you already have. Step by step: [the website](https://chaosfox26.github.io/ws-launcher/).
 
+## Get the game files without the launcher
+
+The CDN is open: no account, no key, no sign-up. You can download the 16 files (17.7 GB) yourself, keep your own copy, mirror them, or build your own tools on them.
+
+- File list with sizes and SHA-256 checksums: [manifest.json](https://d17s00zad4zt3s.cloudfront.net/wildstar-16042/manifest.json)
+- Every file is at `https://d17s00zad4zt3s.cloudfront.net/wildstar-16042/<path from the manifest>`. Downloads can be resumed, and web pages may read the files too.
+- The website has a [table with direct links](https://chaosfox26.github.io/ws-launcher/#files).
+
+Everything at once, with the reference script (Python 3, nothing to install; it resumes and checks every file):
+
+```
+python3 community/wildstar_install.py download my-mirror
+```
+
+To turn your copy into a playable game folder, point the launcher at it (gear menu, Source, Local mirror), or run `python3 community/wildstar_install.py install --help`.
+
 ## What is in this repository
 
 | Folder | What it is |
