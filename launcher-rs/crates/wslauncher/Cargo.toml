@@ -1,0 +1,49 @@
+[package]
+name = "wslauncher"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "WSLauncher"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts", "wayland", "x11", "clipboard"] }
+egui_extras = { version = "0.38.1", default-features = false, features = ["svg"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+wslauncher-core = { path = "../wslauncher-core" }
+rfd = "0.18.0"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Linux only (Proton manager, desktop entry, play): the Windows build contains none of these.
+flate2 = "1.1.11"
+libc = "0.2.191"
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+tar = { version = "0.4.47", default-features = false }
+ureq = { version = "3.6.0", default-features = false, features = ["rustls", "platform-verifier"] }
+url = "2.5.9"
+
+[target.'cfg(windows)'.dependencies]
+# Windows only (direct start, `--launch` helper, console attach, Wine detection). Owner: worker "win+cli".
+windows-sys = { version = "0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_LibraryLoader",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+# wslauncher-core's synthetic mirror builder and the stand-in server (tests/support) for the cli::install tests.
+wslauncher-core = { path = "../wslauncher-core", features = ["testutil"] }
+sha2 = "0.11.3"
+tempfile = "3.27.0"
+# tests/support/mod.rs (included by the controller and CLI tests) builds its manifests with serde_json on every target.
+serde_json = "1.0.157"

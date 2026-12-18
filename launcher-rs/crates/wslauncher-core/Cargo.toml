@@ -1,0 +1,38 @@
+[package]
+name = "wslauncher-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Synthetic .index / mirror builders for other crates' tests (archive::testutil, mirror::local::testutil).
+testutil = ["dep:sha1"]
+
+[dependencies]
+rayon = "1.12.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha1 = { version = "0.11.0", optional = true }
+sha2 = "0.11.3"
+# platform-verifier: the operating system's certificate store (a company or security-product root certificate on Windows).
+ureq = { version = "3.6.0", default-features = false, features = ["rustls", "platform-verifier"] }
+url = "2.5.9"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+sha1 = "0.11.0"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.101.0", features = ["Win32_Storage_FileSystem", "Win32_Foundation"] }
+# win-system-proxy: the proxy set in Windows settings, when no HTTPS_PROXY variable is set.
+ureq = { version = "3.6.0", default-features = false, features = ["win-system-proxy"] }
+
+[target."cfg(target_os = \"linux\")".dependencies]
+# Count the usable certificates of the system store (the loader and the parser the platform verifier uses), to
+# fall back to the built-in roots when there is none. Same versions as the ones in Cargo.lock (no download).
+rustls = { version = "0.23.49", default-features = false, features = ["std"] }
+rustls-native-certs = "0.8.5"
+
+[target."cfg(unix)".dependencies]
+libc = "0.2.191"

@@ -1,0 +1,33 @@
+# Publishes the website (launcher-rs/docs: index.html and assets/) with GitHub Pages.
+name: Website
+on:
+  push:
+    branches: [main]
+    paths: ['launcher-rs/docs/index.html', 'launcher-rs/docs/assets/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Collect the site
+        run: |
+          mkdir _site
+          cp launcher-rs/docs/index.html _site/
+          cp -r launcher-rs/docs/assets _site/assets
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

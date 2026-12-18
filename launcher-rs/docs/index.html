@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WS Launcher: play WildStar again</title>
+<meta name="description" content="WS Launcher downloads WildStar from the community CDN, builds it and starts it. Windows and Linux, free.">
+<meta name="color-scheme" content="dark">
+<link rel="icon" type="image/png" href="assets/icon.png">
+<style>
+@font-face{font-family:"Noto Sans";font-weight:400;font-display:swap;src:url(assets/fonts/NotoSans-Regular.woff2) format("woff2")}
+@font-face{font-family:"Noto Sans";font-weight:700;font-display:swap;src:url(assets/fonts/NotoSans-Bold.woff2) format("woff2")}
+@font-face{font-family:"Noto Sans";font-weight:900;font-display:swap;src:url(assets/fonts/NotoSans-Black.woff2) format("woff2")}
+@font-face{font-family:"Noto Sans Mono";font-weight:400;font-display:swap;src:url(assets/fonts/NotoSansMono-Regular.woff2) format("woff2")}
+:root{--black:#050409;--ink:#0c0a1c;--panel:#12102b;--line:#2b2757;--blue:#2f80ff;--blue-hi:#7db1ff;--mag:#ea1fa8;--mag-hi:#ff6fd0;--white:#f7f5ff;--mute:#b6b3d9;
+  --cut:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px)}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:4.5rem}
+body{margin:0;background:var(--black);color:var(--white);font:400 1.0625rem/1.65 "Noto Sans",system-ui,sans-serif}
+a{color:var(--blue-hi);text-underline-offset:.2em}a:hover{color:var(--mag-hi)}
+:focus-visible{outline:3px solid var(--mag-hi);outline-offset:3px}
+code{font-family:"Noto Sans Mono",ui-monospace,monospace;font-size:.88em;background:rgba(47,128,255,.15);padding:.1em .4em;border-radius:4px;color:#dbe8ff}
+.wrap{max-width:1120px;margin:0 auto;padding:0 1.5rem}
+h2{font-weight:900;font-size:clamp(1.8rem,3.6vw,2.6rem);line-height:1.1;letter-spacing:-.02em;margin:0 0 .6rem}
+h3{font-weight:900;font-size:1.25rem;margin:0 0 .5rem}
+p{margin:.6rem 0}.mute{color:var(--mute)}
+
+.top{position:sticky;top:0;z-index:9;background:rgba(5,4,9,.9);backdrop-filter:blur(8px)}
+.top .wrap{display:flex;align-items:center;height:4rem;gap:1.6rem}
+.brand{display:flex;align-items:center;gap:.6rem;font-weight:900;color:var(--white);text-decoration:none}
+.top nav{margin-left:auto;display:flex;gap:1.5rem}
+.top nav a{color:var(--white);text-decoration:none;font-weight:700;font-size:.95rem;opacity:.85}.top nav a:hover{opacity:1;color:var(--mag-hi)}
+
+.hero{text-align:center;background:var(--black)}
+.art{height:min(56.25vw,58vh);min-height:200px;background:url(assets/bg.jpg) center/auto 100% no-repeat;
+  -webkit-mask-image:linear-gradient(90deg,transparent calc(50% - min(50vw,51.5vh)),#000 calc(50% - min(38vw,40vh)),#000 calc(50% + min(38vw,40vh)),transparent calc(50% + min(50vw,51.5vh))),linear-gradient(180deg,#000 62%,transparent 100%);
+  -webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent calc(50% - min(50vw,51.5vh)),#000 calc(50% - min(38vw,40vh)),#000 calc(50% + min(38vw,40vh)),transparent calc(50% + min(50vw,51.5vh))),linear-gradient(180deg,#000 62%,transparent 100%);mask-composite:intersect}
+.hero .in{position:relative;padding:0 1.5rem 3.2rem;max-width:900px;margin:-1.5rem auto 0}
+h1{font-weight:900;font-size:clamp(2.6rem,6.5vw,5rem);line-height:1;letter-spacing:-.035em;margin:0 0 1rem;text-wrap:balance}
+.hero p.sub{font-size:clamp(1.1rem,2vw,1.35rem);max-width:36rem;margin:0 auto 2rem;color:var(--mute);text-wrap:balance}
+.btns{display:flex;gap:1rem;justify-content:center;flex-wrap:wrap}
+.btn{display:inline-block;font:900 1.1rem/1 "Noto Sans",sans-serif;letter-spacing:.08em;text-transform:uppercase;text-decoration:none;color:#fff;padding:1.15rem 2.1rem;clip-path:var(--cut);transition:filter .15s,transform .15s}
+.btn small{display:block;font:700 .72rem/1 "Noto Sans",sans-serif;letter-spacing:.04em;text-transform:none;margin-top:.45rem}
+.btn:hover{color:#fff;filter:brightness(1.18);transform:translateY(-2px)}
+.b-mag{background:linear-gradient(180deg,#d4168f,#a80f76)}
+.b-blue{background:linear-gradient(180deg,#1f66e0,#1748ad)}
+.hero .fine{margin:1.4rem 0 0;font-size:.9rem;color:var(--mute)}
+
+.rail{height:4px;background:linear-gradient(90deg,var(--mag),var(--blue))}
+section{padding:4.5rem 0}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:1.2rem;margin-top:2rem;counter-reset:n}
+.step{counter-increment:n;background:var(--panel);clip-path:var(--cut);padding:1.6rem 1.5rem 1.5rem}
+.step::before{content:counter(n);display:inline-block;padding-right:.3em;font:900 3rem/1 "Noto Sans",sans-serif;color:var(--mag-hi);margin-bottom:.6rem}
+.step h3{margin-top:.2rem}.step p{color:var(--mute);margin:0}
+
+.split{display:grid;grid-template-columns:1.15fr 1fr;gap:3rem;align-items:center}
+.split img{width:100%;height:auto;display:block;filter:drop-shadow(0 0 40px rgba(234,31,168,.35)) drop-shadow(0 0 60px rgba(47,128,255,.35))}
+.os{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem;margin-top:2rem}
+.card{background:var(--panel);padding:1.8rem;clip-path:var(--cut);border-top:4px solid var(--blue)}
+.card.m{border-color:var(--mag)}
+.card ol{margin:.6rem 0 0;padding-left:1.2rem}.card li{margin:.45rem 0}
+.card .mute{font-size:.93rem}
+dl.menu{display:grid;grid-template-columns:auto 1fr;gap:.5rem 1.4rem;margin:1.2rem 0 0}
+dl.menu dt{font-weight:900}dl.menu dd{margin:0;color:var(--mute)}
+.alt{background:var(--ink)}
+details{background:var(--panel);margin:.55rem 0;clip-path:var(--cut)}
+summary{cursor:pointer;padding:1rem 1.3rem;font-weight:700;list-style:none;display:flex;justify-content:space-between;gap:1rem}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font-weight:900;color:var(--mag-hi);font-size:1.3rem;line-height:1}
+details[open] summary::after{content:"\2212"}
+details>div{padding:0 1.3rem 1.1rem;color:var(--mute);max-width:75ch}
+.narrow{max-width:820px}
+table{border-collapse:collapse;width:100%;margin-top:1rem}
+td{padding:.6rem 1rem .6rem 0;border-bottom:1px solid var(--line);vertical-align:top}td:first-child{white-space:nowrap}
+footer{padding:2.5rem 0 3.5rem;color:var(--mute);font-size:.9rem}
+footer p{max-width:85ch}
+@media (max-width:820px){.steps,.os,.split{grid-template-columns:1fr}.top nav{display:none}td:first-child{white-space:normal}section{padding:3rem 0}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="#top"><img src="assets/icon.png" alt="" width="28" height="28">WS Launcher</a>
+  <nav aria-label="Page"><a href="#install">Install</a><a href="#menu">The launcher</a><a href="#help">Help</a><a href="#about">About</a><a href="https://github.com/chaosfox26/ws-launcher">GitHub</a></nav>
+</div></header>
+
+<main id="top">
+<div class="hero"><div class="art" role="img" aria-label="WildStar artwork from the launcher"></div><div class="in">
+  <h1>Play WildStar again.</h1>
+  <p class="sub">One small program downloads the game, builds it and starts it. Free, with no tracking. To play you need a server account; Register takes you to Bezgelor.</p>
+  <div class="btns">
+    <a class="btn b-mag" href="https://github.com/chaosfox26/ws-launcher/releases/latest/download/WS-Setup-windows-x86_64.exe">Windows<small>Installer, 20 MB</small></a>
+    <a class="btn b-blue" href="https://github.com/chaosfox26/ws-launcher/releases/latest/download/WSLauncher-linux-x86_64">Linux<small>Single file, 40 MB</small></a>
+  </div>
+  <p class="fine">Version 0.1. <a href="https://github.com/chaosfox26/ws-launcher/releases/latest">All files and checksums</a></p>
+</div></div>
+<div class="rail"></div>
+
+<section><div class="wrap">
+  <h2>Three steps to Nexus</h2>
+  <div class="steps">
+    <div class="step"><h3>Get the launcher</h3><p>Download it for Windows or Linux and start it. Nothing else to set up.</p></div>
+    <div class="step"><h3>Press Install</h3><p>Pick an empty folder. It downloads 17.7 GB from the community CDN, checks every file and builds the game. Interrupted downloads resume.</p></div>
+    <div class="step"><h3>Press Play</h3><p>The game starts on your server. Need an account? Register opens the Bezgelor sign-up page.</p></div>
+  </div>
+</div></section>
+
+<section class="alt" id="install"><div class="wrap">
+  <h2>Install it</h2>
+  <div class="os">
+    <div class="card m"><h3>Windows</h3>
+      <ol><li>Run <code>WS-Setup-windows-x86_64.exe</code>.</li><li>If Windows says <em>Windows protected your PC</em>, click More info, then Run anyway. The setup is not code-signed; that is all the message means.</li><li>Answer Yes. It installs to your user folder, so no admin password is needed.</li></ol>
+      <p class="mute">Windows 10 or later. Uninstall from Settings, Apps. Prefer no installer? Get <code>WSLauncher-windows-x86_64.exe</code> from the <a href="https://github.com/chaosfox26/ws-launcher/releases/latest">release page</a>.</p></div>
+    <div class="card"><h3>Linux</h3>
+      <ol><li>Put <code>WSLauncher-linux-x86_64</code> in a folder you can write to.</li><li>Make it runnable: <code>chmod +x WSLauncher-linux-x86_64</code></li><li>Start it. The game runs through Proton; if you have none, the first Play downloads GE-Proton for you.</li></ol>
+      <p class="mute">Needs glibc 2.28 or newer (Debian 10, Ubuntu 20.04, Fedora 29 and later) and a Wayland or X11 desktop.</p></div>
+  </div>
+  <p class="mute" style="margin-top:1.6rem">Already have WildStar (build 16042)? Open the gear menu, choose Game Directory and pick the folder that contains <code>Client64</code>.</p>
+</div></section>
+
+<section id="menu"><div class="wrap split">
+  <img src="assets/launcher-gear-menu.webp" alt="The launcher with its gear menu open" width="1024" height="686" loading="lazy">
+  <div><h2>Everything is in the gear menu</h2>
+    <p class="mute">Register, bottom left, opens the Bezgelor sign-up page.</p>
+    <dl class="menu">
+      <dt>Game Directory</dt><dd>Where WildStar is installed.</dd>
+      <dt>Source</dt><dd>The CDN, your own https mirror, or a local folder.</dd>
+      <dt>Install a client</dt><dd>Build a fresh copy into a folder you choose.</dd>
+      <dt>Language</dt><dd>English, German or French.</dd>
+      <dt>Server</dt><dd>Defaults to bezgelor.com.</dd>
+      <dt>Proton</dt><dd>Linux: pick or download one.</dd>
+      <dt>Look</dt><dd>The logo and icon.</dd>
+      <dt>App menu</dt><dd>Linux: add it to your applications menu.</dd>
+      <dt>About / Licences</dt><dd>Copyright and licences.</dd>
+    </dl>
+  </div>
+</div></section>
+
+<section class="alt" id="help"><div class="wrap narrow">
+  <h2>When something goes wrong</h2>
+  <details><summary>"Connection problem. Retrying in N s..."</summary><div>The connection dropped or the server was busy. The launcher waits a little longer each time and continues from the last byte. You only need to act if it gives up.</div></details>
+  <details><summary>An install stops at once with 403 or 404</summary><div>The address can't work as given. Check your Custom address, or switch Source back to the WS Launcher CDN.</div></details>
+  <details><summary>An install stops with a disk error</summary><div>Free some space or pick another folder, then press Install again; finished files are kept. FAT and FAT32 drives cannot hold a 4 GB file: use NTFS, exFAT or ext4.</div></details>
+  <details><summary>"... is not empty"</summary><div>Install only writes into an empty folder, so it can never overwrite your files. Make a new folder for WildStar and pick that.</div></details>
+  <details><summary>"The install in this folder was not finished"</summary><div>Press Install and pick the same folder again. It builds the missing parts; Play stays off until the install passes its check.</div></details>
+  <details><summary>A certificate error</summary><div>Check the address, then the date and time of your computer. On a work, school or public network, the network may be replacing secure connections. On Linux, install the <code>ca-certificates</code> package.</div></details>
+  <details><summary>What does it send?</summary><div>The launcher has no account of its own, no analytics and no telemetry; your game account is with your server. It downloads the CDN's file list at start, the game files when you install, and on Linux the GE-Proton list from GitHub when you ask for it. Your settings file and the Proton log contain folder paths, and so your user name: look before you paste them in public.</div></details>
+</div></section>
+
+<section><div class="wrap narrow">
+  <h2>For builders</h2>
+  <p class="mute">The CDN is open to everyone, and the source comes with a code map and an API map.</p>
+  <table>
+    <tr><td><code>--install &lt;folder&gt; --source cdn --yes</code></td><td>Install without a window.</td></tr>
+    <tr><td><code>--clear-download-cache [--yes]</code></td><td>List or remove leftover downloads.</td></tr>
+    <tr><td><code>--self-check</code></td><td>Run the built-in checks.</td></tr>
+  </table>
+  <p style="margin-top:1.4rem"><a href="https://github.com/chaosfox26/ws-launcher">Source, code map and API map on GitHub</a></p>
+</div></section>
+<section class="alt" id="about"><div class="wrap narrow">
+  <h2>About and licence</h2>
+  <p>WS Launcher is a community project, made in close collaboration with Kaihanga, for WildStar private servers such as <a href="https://github.com/jrimmer/bezgelor">Bezgelor</a>. It is not made or endorsed by the game's owners.</p>
+  <h3 style="margin-top:1.6rem">Licence</h3>
+  <p>Copyright (C) 2026 ChaosFox. WS Launcher is free software: you may share and change it under the <a href="https://github.com/chaosfox26/ws-launcher/blob/main/LICENSE">GNU Affero General Public License, version 3 only</a> (AGPL-3.0-only), the same licence as the Bezgelor server. It comes with absolutely no warranty, to the extent the law allows.</p>
+  <p>The source code is on <a href="https://github.com/chaosfox26/ws-launcher">GitHub</a>. The licence text and the notices for everything the programs are built with ship next to each program, as <code>LICENSE</code> and <a href="https://github.com/chaosfox26/ws-launcher/blob/main/launcher-rs/THIRD-PARTY-NOTICES.txt"><code>THIRD-PARTY-NOTICES.txt</code></a>. In the launcher, the same information is under the gear menu, About / Licences.</p>
+  <h3 style="margin-top:1.6rem">Credits</h3>
+  <p>Built with Rust and open-source libraries, among them egui and eframe (the window), ureq and rustls (downloads), serde (settings) and rfd (file dialogs). The <code>.index</code> and <code>.archive</code> formats were documented from <a href="https://github.com/jasoncouture/Nexus.Archive">Nexus.Archive</a> by Jason Couture (GPL-3.0). The fonts are Noto Sans, under the SIL Open Font License 1.1.</p>
+  <p>WildStar, its artwork and its game data belong to their owners.</p>
+</div></section>
+</main>
+<div class="rail"></div>
+<footer><div class="wrap">
+  <p>WS Launcher 0.1. Free software under AGPL-3.0-only. <a href="#about">About and licence</a> · <a href="https://github.com/chaosfox26/ws-launcher">GitHub</a></p>
+</div></footer>
+</body>
+</html>

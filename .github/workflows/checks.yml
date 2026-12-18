@@ -1,0 +1,30 @@
+# Runs the fast checks on every push and pull request: formatting, the core library's tests,
+# the Python tests, and the check that the code map and API map match the source.
+name: Checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: launcher-rs
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component rustfmt && rustup default stable
+      - name: Formatting
+        run: cargo fmt --all --check
+      - name: Core library tests
+        run: cargo test -p wslauncher-core --locked
+      - name: Maps match the source
+        run: python3 -I docs/sync_docs.py && python3 -I docs/sync_docs.py --check
+      - name: Notices tool tests
+        run: python3 -I tools/test_gen_notices.py
+      - name: Reference installer tests
+        working-directory: community
+        run: for t in tests/test_*.py; do python3 -I "$t"; done

@@ -1,0 +1,55 @@
+<h1 align="center">WS Launcher</h1>
+
+<p align="center"><strong>Install WildStar and play it, from one small program.</strong><br>
+For Windows and Linux. Free, with no telemetry. To play you need an account on your server, such as Bezgelor.</p>
+
+<p align="center">
+<a href="https://github.com/chaosfox26/ws-launcher/releases/latest"><b>Download</b></a> &nbsp;·&nbsp;
+<a href="https://chaosfox26.github.io/ws-launcher/">Website</a> &nbsp;·&nbsp;
+<a href="launcher-rs/CODE_MAP.md">Code map</a> &nbsp;·&nbsp;
+<a href="launcher-rs/API_MAP.md">API map</a> &nbsp;·&nbsp;
+<a href="LICENSE">Licence</a>
+</p>
+
+<p align="center"><img src="launcher-rs/docs/assets/launcher-window.webp" alt="The WS Launcher window: WildStar artwork, a progress line that says Ready to play, and a Play button" width="720"></p>
+
+WS Launcher downloads WildStar (build 16042) from the community CDN, checks every file, builds the game and starts it. On Windows it runs the game directly; on Linux it runs it through Proton. It is made for private servers such as [Bezgelor](https://github.com/jrimmer/bezgelor), in close collaboration with Kaihanga.
+
+## Get it
+
+Download from the [latest release](https://github.com/chaosfox26/ws-launcher/releases/latest):
+
+| File | For |
+|---|---|
+| `WS-Setup-windows-x86_64.exe` | Windows 10 or later: installs the launcher with shortcuts and an uninstaller. Not code-signed, so Windows asks once: More info, then Run anyway. |
+| `WSLauncher-windows-x86_64.exe` | Windows, no installer: runs from any folder. |
+| `WSLauncher-linux-x86_64` | Linux (glibc 2.28 or newer, Wayland or X11): `chmod +x`, then run it. |
+| `SHA256SUMS` | Checksums of every file: `sha256sum -c SHA256SUMS`. |
+
+Then press **Install** (about 17.7 GB, resumable) or point **Game Directory** at a WildStar folder you already have. Step by step: [the website](https://chaosfox26.github.io/ws-launcher/).
+
+## What is in this repository
+
+| Folder | What it is |
+|---|---|
+| [`launcher-rs/`](launcher-rs/) | The launcher: the window, the command line and the Windows installer, in Rust. Build with `./build.sh`. |
+| [`community/`](community/) | `wildstar_install.py`: a stand-alone installer in Python (standard library only) that builds the same client, with its tests. |
+
+Read the code through the maps:
+
+- **[Code map](launcher-rs/CODE_MAP.md)**: every file, function, type and test, with its line number and what it is for.
+- **[API map](launcher-rs/API_MAP.md)**: every public item, every command-line flag, every environment variable and every `config.json` key.
+- **[Known issues](launcher-rs/KNOWN-ISSUES.md)**: the short list for this release. The full development log is [FAILURES.md](launcher-rs/notes/FAILURES.md).
+- [Launcher README](launcher-rs/README.md): building, testing, layout and behaviour in detail.
+
+## Status
+
+Version 0.1. Tested for real on Linux (a full install from the CDN, and Play through Proton). The Windows programs have run under Wine; they have not been run on real Windows yet.
+
+## Contributing
+
+Bug reports and fixes are welcome, above all from real Windows: see [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately: [SECURITY.md](SECURITY.md).
+
+## Licence and credits
+
+[AGPL-3.0-only](LICENSE), the same licence as the Bezgelor server. [`THIRD-PARTY-NOTICES.txt`](launcher-rs/THIRD-PARTY-NOTICES.txt) carries the notices for the libraries, fonts and runtimes the programs are built with. The `.index` and `.archive` formats were documented from [Nexus.Archive](https://github.com/jasoncouture/Nexus.Archive) by Jason Couture (GPL-3.0). The reference installer is GPL-3.0-or-later. WildStar, its artwork and its game data belong to their owners; this is a community project.

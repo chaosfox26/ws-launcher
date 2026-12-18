@@ -1,0 +1,7 @@
+# The docs checker (docs/sync_docs.py) compares docs/catalog.js with the text it generates and the maps with the
+# source line by line, so these files keep LF line endings on every platform, whatever core.autocrlf says
+# (a CRLF checkout on Windows would otherwise make `sync_docs.py --check` report the catalog as out of date).
+docs/catalog.js text eol=lf
+docs/sync_docs.py text eol=lf
+CODE_MAP.md text eol=lf
+API_MAP.md text eol=lf
