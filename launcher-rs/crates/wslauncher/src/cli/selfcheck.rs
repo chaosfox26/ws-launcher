@@ -99,7 +99,13 @@ fn check(name: &'static str, f: impl FnOnce() -> Result<String, String>) -> Chec
 
 fn platform_name() -> Result<String, String> {
     let os = std::env::consts::OS;
-    let expected = if cfg!(windows) { "windows" } else { "linux" };
+    let expected = if cfg!(windows) {
+        "windows"
+    } else if cfg!(target_os = "macos") {
+        "macos"
+    } else {
+        "linux"
+    };
     if os == expected {
         Ok(format!("{os} ({})", std::env::consts::ARCH))
     } else {

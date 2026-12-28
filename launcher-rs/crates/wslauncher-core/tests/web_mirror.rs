@@ -1300,6 +1300,20 @@ fn cancel_later(cancel: &CancelToken, after: Duration) -> std::thread::JoinHandl
     })
 }
 
+/// Cancel a moment after the download of `blocks.pack` began (its record is on disk). A fixed pause from
+/// the start is not enough on macOS, where the synced writes of parallel tests hold each other up.
+fn cancel_once_pack_started(cancel: &CancelToken, rig: &Rig) -> std::thread::JoinHandle<()> {
+    let (c, record) = (cancel.clone(), rig.file("blocks.pack.part.hash"));
+    std::thread::spawn(move || {
+        let end = std::time::Instant::now() + Duration::from_secs(6);
+        while !record.exists() && std::time::Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        c.cancel();
+    })
+}
+
 #[test]
 fn cancel_ends_a_stalled_read_at_once_instead_of_waiting_for_the_stall_limit() {
     let files = small_mirror(MIB);
@@ -1310,7 +1324,7 @@ fn cancel_ends_a_stalled_read_at_once_instead_of_waiting_for_the_stall_limit() {
     });
     let rig = Rig::new(); // read timeout 10 s: far longer than the test may take
     let cancel = CancelToken::new();
-    let t = cancel_later(&cancel, Duration::from_millis(600));
+    let t = cancel_once_pack_started(&cancel, &rig);
     let clock = std::time::Instant::now();
     let (r, _) = collect(&rig.source(&srv), &cancel);
     assert!(matches!(r, Err(Error::Cancelled)), "{r:?}");
@@ -1806,7 +1820,7 @@ fn a_part_without_a_record_from_an_older_launcher_is_resumed_and_gets_one() {
     std::fs::create_dir_all(&rig.cache).unwrap();
     std::fs::write(rig.file("blocks.pack.part"), &pack[..300_000]).unwrap();
     let cancel = CancelToken::new();
-    let t = cancel_later(&cancel, Duration::from_millis(700));
+    let t = cancel_once_pack_started(&cancel, &rig);
     let (r, _) = collect(&rig.source(&srv), &cancel);
     assert!(matches!(r, Err(Error::Cancelled)), "{r:?}");
     t.join().unwrap();
@@ -1832,7 +1846,7 @@ fn a_cancelled_download_leaves_a_record_and_a_finished_one_leaves_none() {
     });
     let rig = Rig::new();
     let cancel = CancelToken::new();
-    let t = cancel_later(&cancel, Duration::from_millis(700));
+    let t = cancel_once_pack_started(&cancel, &rig);
     let (r, _) = collect(&rig.source(&srv), &cancel);
     assert!(matches!(r, Err(Error::Cancelled)), "{r:?}");
     t.join().unwrap();

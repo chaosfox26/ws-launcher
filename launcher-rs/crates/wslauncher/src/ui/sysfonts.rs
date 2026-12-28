@@ -31,9 +31,19 @@ const GROUPS: &[(&str, &[&str])] = &[
             "msjh.ttc",
             "simsun.ttc",
             "msgothic.ttc",
+            "Hiragino Sans GB.ttc",
+            "STHeiti Medium.ttc",
         ],
     ),
-    ("korean", &["malgun.ttf", "NanumGothic.ttf", "gulim.ttc"]),
+    (
+        "korean",
+        &[
+            "malgun.ttf",
+            "NanumGothic.ttf",
+            "gulim.ttc",
+            "AppleSDGothicNeo.ttc",
+        ],
+    ),
     (
         "arabic",
         &[
@@ -42,6 +52,7 @@ const GROUPS: &[(&str, &[&str])] = &[
             "segoeui.ttf",
             "tahoma.ttf",
             "arial.ttf",
+            "SFArabic.ttf",
         ],
     ),
     (
@@ -52,6 +63,7 @@ const GROUPS: &[(&str, &[&str])] = &[
             "segoeui.ttf",
             "tahoma.ttf",
             "arial.ttf",
+            "SFHebrew.ttf",
         ],
     ),
     (
@@ -61,6 +73,7 @@ const GROUPS: &[(&str, &[&str])] = &[
             "Garuda.ttf",
             "Loma.ttf",
             "LeelawUI.ttf",
+            "Thonburi.ttc",
             "tahoma.ttf",
         ],
     ),
@@ -71,6 +84,8 @@ const GROUPS: &[(&str, &[&str])] = &[
             "Lohit-Devanagari.ttf",
             "Nirmala.ttf",
             "mangal.ttf",
+            "Kohinoor.ttc",
+            "ITFDevanagari.ttc",
         ],
     ),
 ];
@@ -90,6 +105,16 @@ pub fn system_roots() -> Vec<PathBuf> {
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
         return vec![win.join("Fonts")];
+    }
+    if cfg!(target_os = "macos") {
+        let mut roots = vec![
+            PathBuf::from("/System/Library/Fonts"),
+            PathBuf::from("/Library/Fonts"),
+        ];
+        if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+            roots.push(home.join("Library/Fonts"));
+        }
+        return roots;
     }
     let mut roots = vec![
         PathBuf::from("/usr/share/fonts"),

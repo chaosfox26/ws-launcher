@@ -667,8 +667,55 @@ pub fn parse_stage_ms(value: Option<&str>) -> f64 {
         .unwrap_or(DEFAULT_STAGE_MS)
 }
 
+/// macOS: notices that a minimized window is back on screen.
+///
+/// egui does not ask macOS whether a window is minimized (it can deadlock there, egui issue 3494), so after
+/// a minimize it goes on believing the window is hidden, runs no ui pass, and every click is lost behind
+/// the last painted frame. macOS does report when the window is covered and uncovered. The window
+/// is only back once it was seen hidden first: right after the minimize it still counts as uncovered.
+#[cfg(any(target_os = "macos", test))]
+#[derive(Debug, Default)]
+pub struct RestoreWatch {
+    was_hidden: bool,
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl RestoreWatch {
+    /// Feed what egui believes on every pass; true when egui must be told that the window is back.
+    pub fn restored(&mut self, minimized: Option<bool>, occluded: Option<bool>) -> bool {
+        if minimized != Some(true) {
+            self.was_hidden = false;
+            return false;
+        }
+        match occluded {
+            Some(true) => {
+                self.was_hidden = true;
+                false
+            }
+            Some(false) => std::mem::take(&mut self.was_hidden),
+            None => false,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_minimized_window_counts_as_restored_only_after_it_was_hidden() {
+        let mut w = RestoreWatch::default();
+        assert!(!w.restored(Some(false), Some(false)), "on screen");
+        assert!(!w.restored(Some(false), Some(true)), "only covered");
+        assert!(!w.restored(Some(true), Some(false)), "still folding away");
+        assert!(!w.restored(Some(true), None));
+        assert!(!w.restored(Some(true), Some(true)), "in the Dock");
+        assert!(w.restored(Some(true), Some(false)), "back");
+        assert!(!w.restored(Some(false), Some(false)), "said once");
+        // a second minimize works the same way
+        assert!(!w.restored(Some(true), Some(false)));
+        assert!(!w.restored(Some(true), Some(true)));
+        assert!(w.restored(Some(true), Some(false)));
+    }
+
     use super::*;
     use crate::model::{ProtonOption, ProtonRelease};
 
