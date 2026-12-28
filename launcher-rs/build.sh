@@ -5,6 +5,14 @@
 # Everything is built and checked in target/dist-stage first; dist/ is touched only at the very end, and then only
 # the five files named above are replaced (by exact name), so a failed build never leaves dist/ with mixed
 # versions, and dist/data (the player's game data) is never touched.
+# On a Mac it builds the macOS program (Apple Silicon) instead, because only a Mac can link one: WSLauncher, which embeds
+# the Windows exe as its Wine game starter, with the same two text files. The rest of this comment is about Linux;
+# on a Mac it needs:
+#   - the Rust toolchain (rustup: stable, targets aarch64-apple-darwin and x86_64-pc-windows-gnu)
+#   - Apple's command line tools (xcode-select --install). When the newest SDK is too new for the Rust toolchain, an
+#     older installed one is used; SDKROOT, when set, is used as it is
+#   - MinGW-w64 GCC (brew install mingw-w64) to build the Windows exe, or a finished one of the same version:
+#     WSLAUNCHER_HELPER_EXE=/path/to/WSLauncher.exe ./build.sh
 # Needs only this folder plus:
 #   - the Rust toolchain (rustup: stable, targets x86_64-unknown-linux-gnu and x86_64-pc-windows-gnu); the build
 #     is --locked and offline-capable once Cargo.lock's crates are in the cargo registry cache. Tested with rustc
@@ -21,6 +29,19 @@
 #                                             cargo or rustup folder inside a program) on the files given
 set -euo pipefail
 CALLER_DIR="$PWD"
+MACOS=0
+[ "$(uname -s)" != Darwin ] || MACOS=1
+# The tools of macOS differ from the GNU ones in these few places.
+real_path() { # real_path FOLDER: with every link resolved (macOS: fails for a folder that does not exist)
+  if [ "$MACOS" = 1 ]; then readlink -f -- "$1"; else readlink -m -- "$1"; fi
+}
+sha256() { if command -v sha256sum >/dev/null; then sha256sum -- "$@"; else shasum -a 256 -- "$@"; fi; }
+wide_strings() { # wide_strings FILE: the UTF-16 text (macOS: all text once the zero bytes are gone, which includes it)
+  if [ "$MACOS" = 1 ]; then LC_ALL=C tr -d '\000' <"$1" | strings -a -n 4 -; else strings -a -n 4 -e l -- "$1"; fi
+}
+lock_fd9() { # takes the lock on file descriptor 9, or fails at once
+  if [ "$MACOS" = 1 ]; then perl -e 'open(my $f, ">&=", 9) or exit 1; exit(flock($f, 6) ? 0 : 1)'; else flock -n 9; fi
+}
 cd "$(dirname "$(readlink -f "$0")")"
 ROOT="$PWD"
 # Always build into this folder's own target/, whatever CARGO_TARGET_DIR or build.target-dir say elsewhere, so the
@@ -41,7 +62,7 @@ add_remap() { # add_remap FROM TO
   local from="${1%/}" to="$2" real
   case "$from" in "" | /) return 0 ;; esac # never remap the whole file system
   REMAP+="${REMAP:+$SEP}--remap-path-prefix=$from=$to"
-  real=$(readlink -m -- "$from") || real=$from
+  real=$(real_path "$from" 2>/dev/null) || real=$from
   if [ "$real" != "$from" ]; then REMAP+="${SEP}--remap-path-prefix=$real=$to"; fi
 }
 add_remap "$ROOT" .
@@ -54,6 +75,8 @@ FLAGS_WINDOWS="$REMAP${SEP}-Clink-arg=-Wl,--no-insert-timestamp"
 JOBS="${WSLAUNCHER_JOBS:-16}"
 # The newest glibc the Linux program may need: 2.28 is the glibc of Debian 10 and RHEL 8, and newer systems run it too.
 GLIBC_FLOOR=2.28
+# The oldest macOS the Mac program says it starts on: 11 is the first one for Apple Silicon.
+MACOS_FLOOR=11.0
 TESTED_RUSTC=1.100.1
 die() { echo "build.sh: $*" >&2; exit 1; }
 # Stops the build when the Linux program shows a sign that it would not start on glibc GLIBC_FLOOR. It checks what the
@@ -102,7 +125,8 @@ check_glibc() {
 # reports counts and file names only and never prints what it found, so the report can be pasted anywhere; to look,
 # run `strings -a FILE | grep -F` yourself. A user name shorter than 4 characters (for example "ci") is not checked,
 # because it would match ordinary words, and a folder name shorter than 5 characters (a remap of "/usr" would
-# be one) is not either; the other folders still are.
+# be one) is not either; the other folders still are. A user name that is also a word in this project's own source (for
+# example "mark") is only searched for as part of a path or an address (/mark/, \mark\, mark@), for the same reason.
 CLEAN_STRINGS=""
 TERM_KIND=() TERM_TEXT=()
 add_term() { # add_term KIND TEXT: a folder to search for (and, if it is a link, the folder it points to)
@@ -110,7 +134,7 @@ add_term() { # add_term KIND TEXT: a folder to search for (and, if it is a link,
   [ "${#text}" -ge 5 ] || return 0
   for i in "${!TERM_TEXT[@]}"; do [ "${TERM_TEXT[$i]}" != "$text" ] || return 0; done
   TERM_KIND+=("$kind") TERM_TEXT+=("$text")
-  real=$(readlink -m -- "$text") || real=$text
+  real=$(real_path "$text" 2>/dev/null) || real=$text
   [ "$real" = "$text" ] || add_term "$kind" "$real"
 }
 check_privacy() { # check_privacy FILE...
@@ -128,7 +152,7 @@ check_privacy() { # check_privacy FILE...
   CLEAN_STRINGS=$(mktemp)
   for f in "$@"; do
     [ -f "$f" ] || die "$f is not a file, so it cannot be checked for the builder's folder names"
-    { strings -a -n 4 -- "$f"; strings -a -n 4 -e l -- "$f"; } >"$CLEAN_STRINGS" || die "strings cannot read $f"
+    { strings -a -n 4 -- "$f"; wide_strings "$f"; } >"$CLEAN_STRINGS" || die "strings cannot read $f"
     for i in "${!TERM_TEXT[@]}"; do
       n=$(grep -a -c -F -- "${TERM_TEXT[$i]}" "$CLEAN_STRINGS" || true)
       if [ "$n" -gt 0 ]; then
@@ -137,7 +161,11 @@ check_privacy() { # check_privacy FILE...
       fi
     done
     for u in $users; do
-      n=$(grep -a -c -F -w -- "$u" "$CLEAN_STRINGS" || true)
+      if grep -r -q -F -w -- "$u" "$ROOT/crates"; then
+        n=$(grep -a -c -E -- "[/\\\\]${u//./\\.}([/\\\\]|\$)|(^|[^A-Za-z0-9._-])${u//./\\.}@" "$CLEAN_STRINGS" || true)
+      else
+        n=$(grep -a -c -F -w -- "$u" "$CLEAN_STRINGS" || true)
+      fi
       if [ "$n" -gt 0 ]; then
         echo "build.sh: $f contains the builder's user name ($n lines of strings)" >&2
         bad=1
@@ -166,6 +194,44 @@ check_resources() { # check_resources EXE MIN_BYTES [MANIFEST_WORD]
   echo "resource check: $1 has its resources ($((16#$size)) bytes in .rsrc)"
 }
 
+# Stops the build unless the Mac program is for Apple Silicon and macOS MACOS_FLOOR, needs only libraries that are part
+# of macOS, and has a valid signature (the linker's own "ad hoc" one; Apple Silicon starts nothing without one).
+check_macos() {
+  local archs minos odd
+  archs=$(lipo -archs "$1") || die "lipo cannot read $1"
+  [ "$archs" = arm64 ] || die "$1 is for '$archs', not arm64"
+  minos=$(otool -l "$1" | awk '$1 == "minos" {print $2; exit}')
+  [ "$minos" = "$MACOS_FLOOR" ] || die "$1 asks for macOS '$minos', not $MACOS_FLOOR"
+  odd=$(otool -L "$1" | awk 'NR > 1 && $1 !~ /^\/(usr\/lib|System\/Library)\// && !f {f = $1} END {print f}')
+  [ -z "$odd" ] || die "$1 needs $odd, which is not part of macOS"
+  codesign --verify --strict "$1" || die "$1 has no valid signature"
+  echo "macOS check: $1 is for Apple Silicon and macOS $MACOS_FLOOR or later, and needs no other library"
+}
+# A macOS SDK can be newer than the Rust toolchain's linker support ("unknown architecture"), so a one-line program is
+# linked first: with the default SDK, then with the other installed ones, newest first. Sets SDKROOT if one is needed.
+pick_sdk() {
+  local dir sdk tmp ok=0
+  [ -z "${SDKROOT:-}" ] || return 0
+  tmp=$(mktemp -d)
+  echo 'fn main() {}' >"$tmp/probe.rs"
+  try_sdk() { rustc --target aarch64-apple-darwin -o "$tmp/probe" "$tmp/probe.rs" >"$tmp/log" 2>&1; }
+  if try_sdk; then
+    ok=1
+  else
+    dir=$(dirname "$(xcrun --sdk macosx --show-sdk-path)")
+    while read -r sdk; do
+      if SDKROOT="$dir/$sdk" try_sdk; then
+        export SDKROOT="$dir/$sdk"
+        ok=1
+        break
+      fi
+    done < <(ls "$dir" | grep -E '^MacOSX[0-9.]+\.sdk$' | sort -Vr)
+  fi
+  [ "$ok" = 1 ] || tail -n 5 "$tmp/log" >&2
+  rm -rf -- "$tmp"
+  [ "$ok" = 1 ] || die "a one-line program cannot be linked with any installed macOS SDK (last error above); is the target aarch64-apple-darwin installed?"
+}
+
 if [ "${1:-}" = --check-privacy ]; then
   shift
   [ "$#" -gt 0 ] || die "--check-privacy needs at least one file"
@@ -181,21 +247,39 @@ if [ "${1:-}" = --check-privacy ]; then
 fi
 [ "$#" = 0 ] || die "unknown argument '$1' (usage: ./build.sh, or ./build.sh --check-privacy FILE...)"
 
-for tool in cargo cargo-zigbuild zig objdump readelf strings flock stat; do
+GIVEN_HELPER="" # macOS: a finished Windows exe to embed instead of building one
+if [ "$MACOS" = 1 ]; then
+  TOOLS="cargo rustc xcrun lipo otool codesign objdump strings perl"
+  GIVEN_HELPER="${WSLAUNCHER_HELPER_EXE:-}"
+  if [ -n "$GIVEN_HELPER" ]; then
+    case "$GIVEN_HELPER" in /*) ;; *) GIVEN_HELPER="$CALLER_DIR/$GIVEN_HELPER" ;; esac
+    [ -f "$GIVEN_HELPER" ] && [ "$(head -c 2 -- "$GIVEN_HELPER" | tr -d '\000')" = MZ ] || die "WSLAUNCHER_HELPER_EXE is not a Windows program"
+  else
+    command -v x86_64-w64-mingw32-gcc >/dev/null || die "the Windows game starter cannot be built without MinGW-w64: run 'brew install mingw-w64', or set WSLAUNCHER_HELPER_EXE to a finished WSLauncher.exe of the same version."
+  fi
+else
+  TOOLS="cargo cargo-zigbuild zig objdump readelf strings flock stat"
+fi
+for tool in $TOOLS; do
   command -v "$tool" >/dev/null || die "'$tool' was not found; the build needs it (see the top of this file)."
 done
 # Only one build at a time: they share target/ and the staging folder.
 exec 9>"$ROOT/.buildlock"
-flock -n 9 || die "another build.sh is running in this folder"
+lock_fd9 || die "another build.sh is running in this folder"
 
 # The toolchain this build used (the programs are only reproducible with the same one).
 first_line() { "$@" 2>&1 | head -n 1 || true; }
 echo "== toolchain =="
 echo "rustc:        $(first_line rustc -V)"
 echo "cargo:        $(first_line cargo -V)"
-echo "cargo-zigbuild: $(first_line cargo-zigbuild --version)"
-echo "zig:          $(first_line zig version)"
-echo "mingw gcc:    $(first_line x86_64-w64-mingw32-gcc --version)"
+if [ "$MACOS" = 1 ]; then
+  pick_sdk
+  echo "macOS SDK:    $(first_line xcrun --sdk "${SDKROOT:-macosx}" --show-sdk-version)"
+else
+  echo "cargo-zigbuild: $(first_line cargo-zigbuild --version)"
+  echo "zig:          $(first_line zig version)"
+fi
+[ -n "$GIVEN_HELPER" ] || echo "mingw gcc:    $(first_line x86_64-w64-mingw32-gcc --version)"
 echo "binutils:     $(first_line objdump --version)"
 echo "remapped:     this folder to ., its target folder to /target, the cargo home to /cargo, the rustup home to /rustup"
 case "$(first_line rustc -V)" in
@@ -213,7 +297,7 @@ for f in THIRD-PARTY-NOTICES.txt LICENSE; do
   [ -s "$f" ] || die "$f is missing or empty; it ships in dist/ and must be in this folder"
 done
 NOTICES_LOCK_HASH=$(sed -n 's/^.*from Cargo\.lock (SHA-256 \([0-9a-f]\{64\}\)).*$/\1/p' THIRD-PARTY-NOTICES.txt | head -n 1)
-LOCK_HASH=$(sha256sum -- Cargo.lock | cut -d ' ' -f 1)
+LOCK_HASH=$(sha256 Cargo.lock | cut -d ' ' -f 1)
 [ -n "$NOTICES_LOCK_HASH" ] || die "THIRD-PARTY-NOTICES.txt does not say which Cargo.lock it was made from; run: python3 -I tools/gen_notices.py"
 [ "$NOTICES_LOCK_HASH" = "$LOCK_HASH" ] ||
   die "THIRD-PARTY-NOTICES.txt was made from another Cargo.lock than this one, so it may not list the crates the programs use; run: python3 -I tools/gen_notices.py"
@@ -221,7 +305,8 @@ LOCK_HASH=$(sha256sum -- Cargo.lock | cut -d ' ' -f 1)
 # Everything is built in this staging folder, then moved into dist/ in one go at the end.
 STAGE=target/dist-stage
 SHIPPED=("WSLauncher.exe" "WSLauncher" "WS Setup.exe" "THIRD-PARTY-NOTICES.txt" "LICENSE")
-clear_stage() { # removes only the five files above (by exact name) and the folder, if then empty
+[ "$MACOS" = 0 ] || SHIPPED=("WSLauncher" "THIRD-PARTY-NOTICES.txt" "LICENSE")
+clear_stage() { # removes only the files above (by exact name) and the folder, if then empty
   local f
   for f in "${SHIPPED[@]}"; do rm -f -- "$STAGE/$f"; done
   rmdir -- "$STAGE" 2>/dev/null || true
@@ -234,34 +319,69 @@ cp -f -- THIRD-PARTY-NOTICES.txt LICENSE "$STAGE/"
 # this run built (cargo makes them again from its cache without compiling when nothing changed).
 WIN_OUT="target/x86_64-pc-windows-gnu/release"
 LIN_OUT="target/x86_64-unknown-linux-gnu/release"
-rm -f -- "$WIN_OUT/WSLauncher.exe" "$WIN_OUT/WSSetup.exe" "$LIN_OUT/WSLauncher"
+MAC_OUT="target/aarch64-apple-darwin/release"
+rm -f -- "$WIN_OUT/WSLauncher.exe" "$WIN_OUT/WSSetup.exe" "$LIN_OUT/WSLauncher" "$MAC_OUT/WSLauncher"
 
-echo "== 1/3 Windows build (x86_64-pc-windows-gnu) =="
-unset WSLAUNCHER_HELPER_EXE
-CARGO_ENCODED_RUSTFLAGS="$FLAGS_WINDOWS" cargo build --locked --release -p wslauncher --target x86_64-pc-windows-gnu -j "$JOBS"
-cp -f -- "$WIN_OUT/WSLauncher.exe" "$STAGE/WSLauncher.exe"
+build_windows_exe() {
+  unset WSLAUNCHER_HELPER_EXE
+  CARGO_ENCODED_RUSTFLAGS="$FLAGS_WINDOWS" cargo build --locked --release -p wslauncher --target x86_64-pc-windows-gnu -j "$JOBS"
+}
+build_on_linux() {
+  echo "== 1/3 Windows build (x86_64-pc-windows-gnu) =="
+  build_windows_exe
+  cp -f -- "$WIN_OUT/WSLauncher.exe" "$STAGE/WSLauncher.exe"
 
-echo "== 2/3 Linux build (x86_64-unknown-linux-gnu, glibc $GLIBC_FLOOR), embedding the Windows exe as the Proton game starter =="
-export WSLAUNCHER_HELPER_EXE="$ROOT/$STAGE/WSLauncher.exe"
-CARGO_ENCODED_RUSTFLAGS="$FLAGS_LINUX" cargo zigbuild --locked --release -p wslauncher --target "x86_64-unknown-linux-gnu.$GLIBC_FLOOR" -j "$JOBS"
-check_glibc "$LIN_OUT/WSLauncher"
-cp -f -- "$LIN_OUT/WSLauncher" "$STAGE/WSLauncher"
-chmod +x "$STAGE/WSLauncher"
+  echo "== 2/3 Linux build (x86_64-unknown-linux-gnu, glibc $GLIBC_FLOOR), embedding the Windows exe as the Proton game starter =="
+  export WSLAUNCHER_HELPER_EXE="$ROOT/$STAGE/WSLauncher.exe"
+  CARGO_ENCODED_RUSTFLAGS="$FLAGS_LINUX" cargo zigbuild --locked --release -p wslauncher --target "x86_64-unknown-linux-gnu.$GLIBC_FLOOR" -j "$JOBS"
+  check_glibc "$LIN_OUT/WSLauncher"
+  cp -f -- "$LIN_OUT/WSLauncher" "$STAGE/WSLauncher"
+  chmod +x "$STAGE/WSLauncher"
 
-echo "== 3/3 Windows installer, embedding the staged WSLauncher.exe =="
-WSLAUNCHER_SETUP_PAYLOAD="$ROOT/$STAGE/WSLauncher.exe" CARGO_ENCODED_RUSTFLAGS="$FLAGS_WINDOWS" cargo build --locked --release -p wslauncher-setup --target x86_64-pc-windows-gnu -j "$JOBS"
-cp -f -- "$WIN_OUT/WSSetup.exe" "$STAGE/WS Setup.exe"
+  echo "== 3/3 Windows installer, embedding the staged WSLauncher.exe =="
+  WSLAUNCHER_SETUP_PAYLOAD="$ROOT/$STAGE/WSLauncher.exe" CARGO_ENCODED_RUSTFLAGS="$FLAGS_WINDOWS" cargo build --locked --release -p wslauncher-setup --target x86_64-pc-windows-gnu -j "$JOBS"
+  cp -f -- "$WIN_OUT/WSSetup.exe" "$STAGE/WS Setup.exe"
 
-echo "== checks on the finished programs (dist/ is not touched until they all pass) =="
-ICO_BYTES=$(stat -c %s -- assets/app.ico)
-MAN_BYTES=$(stat -c %s -- crates/wslauncher-setup/setup.manifest)
-check_resources "$STAGE/WS Setup.exe" "$(((ICO_BYTES + MAN_BYTES) * 3 / 4))" asInvoker
-check_resources "$STAGE/WSLauncher.exe" "$((ICO_BYTES * 3 / 4))"
-check_privacy "$STAGE/WSLauncher.exe" "$STAGE/WSLauncher" "$STAGE/WS Setup.exe"
+  echo "== checks on the finished programs (dist/ is not touched until they all pass) =="
+  ICO_BYTES=$(stat -c %s -- assets/app.ico)
+  MAN_BYTES=$(stat -c %s -- crates/wslauncher-setup/setup.manifest)
+  check_resources "$STAGE/WS Setup.exe" "$(((ICO_BYTES + MAN_BYTES) * 3 / 4))" asInvoker
+  check_resources "$STAGE/WSLauncher.exe" "$((ICO_BYTES * 3 / 4))"
+  check_privacy "$STAGE/WSLauncher.exe" "$STAGE/WSLauncher" "$STAGE/WS Setup.exe"
+}
+build_on_macos() {
+  local ico_bytes helper
+  if [ -n "$GIVEN_HELPER" ]; then
+    helper="$GIVEN_HELPER"
+    echo "== 1/2 Windows game starter: using the finished exe from WSLAUNCHER_HELPER_EXE =="
+    echo "SHA-256 $(sha256 "$helper" | cut -d ' ' -f 1)"
+  else
+    helper="$ROOT/$WIN_OUT/WSLauncher.exe"
+    echo "== 1/2 Windows game starter (x86_64-pc-windows-gnu) =="
+    build_windows_exe
+    ico_bytes=$(wc -c <assets/app.ico)
+    check_resources "$helper" "$((ico_bytes * 3 / 4))"
+  fi
+
+  echo "== 2/2 macOS build (aarch64-apple-darwin, macOS $MACOS_FLOOR), embedding the Windows exe as the Wine game starter =="
+  MACOSX_DEPLOYMENT_TARGET="$MACOS_FLOOR" WSLAUNCHER_HELPER_EXE="$helper" CARGO_ENCODED_RUSTFLAGS="$REMAP" cargo build --locked --release -p wslauncher --target aarch64-apple-darwin -j "$JOBS"
+  cp -f -- "$MAC_OUT/WSLauncher" "$STAGE/WSLauncher"
+
+  echo "== checks on the finished program (dist/ is not touched until they all pass) =="
+  check_macos "$STAGE/WSLauncher"
+  check_privacy "$STAGE/WSLauncher"
+  if [ "$(uname -m)" = arm64 ]; then
+    "$STAGE/WSLauncher" --self-check | tail -n 1 || die "the finished program fails its --self-check"
+    rmdir -- "$STAGE/data" 2>/dev/null || true # the self-check tries the data folder beside the program
+  else
+    echo "build.sh: note: this Mac cannot run the finished program, so its --self-check was not run" >&2
+  fi
+}
+if [ "$MACOS" = 1 ]; then build_on_macos; else build_on_linux; fi
 
 echo "== moving the finished files into dist/ =="
 mkdir -p dist
 for f in "${SHIPPED[@]}"; do mv -f -- "$STAGE/$f" "dist/$f"; done
 rmdir -- "$STAGE" 2>/dev/null || true
 ls -l dist/
-(cd dist && sha256sum -- "${SHIPPED[@]}")
+(cd dist && sha256 "${SHIPPED[@]}")
