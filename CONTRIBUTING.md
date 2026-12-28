@@ -20,7 +20,7 @@ cargo fmt --all --check
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 python3 docs/sync_docs.py --check     # the code map and API map must match the source
-./build.sh                            # builds the three programs into dist/ (on a Mac: the macOS program)
+./build.sh                            # builds the three programs into dist/
 ```
 
 - [CODE_MAP.md](launcher-rs/CODE_MAP.md) and [API_MAP.md](launcher-rs/API_MAP.md) say where everything is. When a

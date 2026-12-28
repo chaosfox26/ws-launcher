@@ -1,7 +1,7 @@
 <h1 align="center">WS Launcher</h1>
 
 <p align="center"><strong>Install WildStar and play it, from one small program.</strong><br>
-For Windows and Linux, and for macOS if you build it yourself. Free, with no telemetry. To play you need an account on your server, such as Bezgelor.</p>
+For Windows and Linux, and for macOS (requires being built locally). Free, with no telemetry. To play you need an account on your server, such as Bezgelor.</p>
 
 <p align="center">
 <a href="https://github.com/chaosfox26/ws-launcher/releases/latest"><b>Download</b></a> &nbsp;·&nbsp;
@@ -38,7 +38,7 @@ cd launcher-rs
 dist/WSLauncher
 ```
 
-Every step from a fresh Mac, and what the first Play downloads: [launcher README](launcher-rs/README.md#macos).
+For full setup instructions, including Rust and Rosetta, see the [launcher README](launcher-rs/README.md#macos).
 
 ### Install and play
 

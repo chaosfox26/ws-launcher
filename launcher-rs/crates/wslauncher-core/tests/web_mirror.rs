@@ -1300,8 +1300,8 @@ fn cancel_later(cancel: &CancelToken, after: Duration) -> std::thread::JoinHandl
     })
 }
 
-/// Cancel a moment after the download of `blocks.pack` began (its record is on disk). A fixed pause from
-/// the start is not enough on macOS, where the synced writes of parallel tests hold each other up.
+/// Waits until the `blocks.pack` download has started (its `.part.hash` file exists), then cancels 300 ms later.
+/// Cancelling after a fixed delay was flaky: on a slow disk the download might not have started yet.
 fn cancel_once_pack_started(cancel: &CancelToken, rig: &Rig) -> std::thread::JoinHandle<()> {
     let (c, record) = (cancel.clone(), rig.file("blocks.pack.part.hash"));
     std::thread::spawn(move || {
