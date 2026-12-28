@@ -1,7 +1,7 @@
 <h1 align="center">WS Launcher</h1>
 
 <p align="center"><strong>Install WildStar and play it, from one small program.</strong><br>
-For Windows and Linux. Free, with no telemetry. To play you need an account on your server, such as Bezgelor.</p>
+For Windows and Linux, and for macOS if you build it yourself. Free, with no telemetry. To play you need an account on your server, such as Bezgelor.</p>
 
 <p align="center">
 <a href="https://github.com/chaosfox26/ws-launcher/releases/latest"><b>Download</b></a> &nbsp;·&nbsp;
@@ -13,7 +13,7 @@ For Windows and Linux. Free, with no telemetry. To play you need an account on y
 
 <p align="center"><img src="launcher-rs/docs/assets/launcher-window.webp" alt="The WS Launcher window: WildStar artwork, a progress line that says Ready to play, and a Play button" width="720"></p>
 
-WS Launcher downloads WildStar (build 16042) from the community CDN, checks every file, builds the game and starts it. On Windows it runs the game directly; on Linux it runs it through Proton. It is made for private servers such as [Bezgelor](https://github.com/jrimmer/bezgelor), in close collaboration with Kaihanga.
+WS Launcher downloads WildStar (build 16042) from the community CDN, checks every file, builds the game and starts it. On Windows it runs the game directly; on Linux it runs it through Proton, and on macOS through Wine. It is made for private servers such as [Bezgelor](https://github.com/jrimmer/bezgelor), in close collaboration with Kaihanga.
 
 ## Get it
 
@@ -25,6 +25,8 @@ Download from the [latest release](https://github.com/chaosfox26/ws-launcher/rel
 | `WSLauncher-windows-x86_64.exe` | Windows, no installer: runs from any folder. |
 | `WSLauncher-linux-x86_64` | Linux (glibc 2.28 or newer, Wayland or X11): `chmod +x`, then run it. |
 | `SHA256SUMS` | Checksums of every file: `sha256sum -c SHA256SUMS`. |
+
+On a Mac there is no download yet: [build it yourself](launcher-rs/README.md#macos).
 
 Then press **Install** (about 17.7 GB, resumable) or point **Game Directory** at a WildStar folder you already have. Step by step: [the website](https://chaosfox26.github.io/ws-launcher/).
 
@@ -60,7 +62,7 @@ Read the code through the maps:
 
 ## Status
 
-Version 0.1. Tested for real on Linux (a full install from the CDN, and Play through Proton). The Windows programs have run under Wine; they have not been run on real Windows yet.
+Version 0.1. Tested for real on Linux (a full install from the CDN, and Play through Proton). The macOS version was tested on one Apple Silicon Mac (install from the CDN, and Play through Wine). The Windows programs have run under Wine; they have not been run on real Windows yet.
 
 ## Contributing
 

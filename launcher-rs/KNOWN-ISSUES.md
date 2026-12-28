@@ -21,7 +21,14 @@ edges there first:
 - FAT and FAT32 drives cannot hold the game (4 GB file limit). Real FAT, exFAT and NTFS drives were only
   simulated in tests.
 
-## Both
+## macOS
+
+- There is no download yet: build it yourself (see [README.md](README.md#macos)). It is not a signed `.app`.
+- Tested on one Apple Silicon Mac. The Intel build has not run on a real Intel Mac.
+- Two launcher windows that use the same `data` folder share one Wine: closing one also closes a game started from
+  the other.
+
+## All systems
 
 - On a screen shorter than the window, the content scales down to fit. This was tested in code, not seen on such
   a screen.

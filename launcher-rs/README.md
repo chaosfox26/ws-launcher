@@ -2,7 +2,7 @@
 
 One code base, two single-file programs: `dist/WSLauncher` (Linux, plays through Proton) and
 `dist/WSLauncher.exe` (Windows 10 or later, starts WildStar64.exe directly, no Proton code at all). Native window (egui), no web view,
-no .NET. Its `data/config.json` has the same format the old C# launcher used. Goal and acceptance checks: [notes/PLAN.md](notes/PLAN.md). Behaviour spec: [notes/SPEC.md](notes/SPEC.md).
+no .NET. It also builds and plays on macOS (through Wine), see [macOS](#macos). Its `data/config.json` has the same format the old C# launcher used. Goal and acceptance checks: [notes/PLAN.md](notes/PLAN.md). Behaviour spec: [notes/SPEC.md](notes/SPEC.md).
 Failures and open items: [notes/FAILURES.md](notes/FAILURES.md).
 
 ## Layout
@@ -12,7 +12,7 @@ Failures and open items: [notes/FAILURES.md](notes/FAILURES.md).
   `examples/standin.rs`).
 - `crates/wslauncher`: the program. `controller/` (the brain: settings, install job, probe, Play), `ui/` (egui window),
   `platform/linux/` (Proton manager, Proton Play, desktop entry, embedded Windows helper), `platform/windows/` (CreateProcessW Play, the
-  `--launch` helper), `cli/` (headless install, self-check). The platform is chosen at build time.
+  `--launch` helper), `platform/macos/` (Wine download, Wine Play), `cli/` (headless install, self-check). The platform is chosen at build time.
 - `assets/` (banner, logos, icons, Noto fonts with their OFL licence), `tests/` (fingerprint of the verified install, helper scripts).
 - `LICENSE`, `THIRD-PARTY-NOTICES.txt` and `licenses/`: the project licence, the generated notices for every third-party part inside the programs, and the licence texts the generator reads (`licenses/handwritten` holds texts for crates that ship none). `tools/gen_notices.py` rebuilds the notices.
 
@@ -30,6 +30,22 @@ Folders outside the project that the build reads (it does not write them, except
 Runtime (Linux): glibc 2.28 or newer (Debian 10, Ubuntu 20.04, Fedora 29, RHEL 8 or later), and no other library at link time; the window loads Wayland or X11, libxkbcommon and an OpenGL/EGL driver at run time, and the
 folder picker uses xdg-desktop-portal, else kdialog, else zenity. HTTPS trusts the system's certificate store (the `ca-certificates` package or your distribution's equivalent). A Linux system that holds no readable CA certificate makes the launcher use the certificate roots built into the program instead and say so with one `NOTE:` line on stderr; the server's certificate is still checked in full. Runtime (Windows): Windows 10 or later (the program carries a manifest that lists Windows 10 and 11; Windows 8.1 fails with a loader error), only system DLLs (works under Wine); it uses the Windows certificate store and the Windows system proxy (not run on real Windows here).
 
+## macOS
+
+There is no macOS download yet, and `build.sh` does not build this one. Build it on a Mac with Rust and Apple's command line tools. It embeds the Windows launcher as its game starter, so first get `WSLauncher.exe` (from `./build.sh` on Linux, or `WSLauncher-windows-x86_64.exe` from a release):
+
+```
+WSLAUNCHER_HELPER_EXE=/full/path/to/WSLauncher.exe cargo build --release --locked -p wslauncher
+target/release/WSLauncher --self-check
+```
+
+- For an Intel Mac add `--target x86_64-apple-darwin` (from an Apple Silicon Mac, after `rustup target add x86_64-apple-darwin`).
+- If the linker says `unknown architecture`, the macOS SDK is newer than your Rust toolchain knows: point `SDKROOT` at an older SDK.
+- **First Play:** downloads Wine Staging 11.23 and DXVK 1.10.3 (about 230 MB) from their GitHub releases, checks their SHA-256 and sets them up in `data/wine`. Keep 2 GB free; about 1.3 GB stays in use. An Apple Silicon Mac also needs Rosetta (`softwareupdate --install-rosetta`).
+- **Logs:** `data/logs/wine.txt`.
+- **Tested:** on one Apple Silicon Mac: a full install from the CDN, first Play from an empty data folder, login and character creation, and closing the game with the launcher. The Intel build passed `--self-check` under Rosetta; it has not run on a real Intel Mac.
+- **Not done:** a signed `.app`. macOS may refuse to open a copy that was downloaded in a browser.
+
 ## Run
 
 ```
@@ -42,7 +58,7 @@ WSLauncher.exe --launch <exe> <args...>           # Windows game starter (used b
 `--install` prints progress, exits 0 only on a verified install (client found, five archives present, every loose file matches its
 index entry in size and mtime). Exit codes: 0 ok, 1 failed or refused, 2 `--yes` missing or an argument is wrong (a command-line argument that is not valid text is refused with exit 2). It refuses what the window refuses (see "Audit fixes" below), prints the source's warnings as `WARNING:` lines before the confirmation, and runs a write test of the folder before it (it creates and removes some folders and a test file, then leaves the folder as it was). A web source that lacks the layout of any of the five archives is refused before anything is downloaded. `--cache-dir DIR` keeps the download in `DIR/mirror-<id>`, a subfolder, so it can never replace other files of `DIR`. After a verified install it saves the folder and the source (`cdn`, the `url:` address or the mirror folder) in the settings, and `--host` and `--lang` too when they were given. A local mirror folder that lacks the layout of any of the five archives is refused before anything is built, like a web source. `--install` loads the settings file first, so a saved server address that cannot be used is replaced by the default server and said once on stderr as a `NOTE:` line (the window shows the same note as a message at start-up; the Linux `--install-desktop-entry` and `--remove-desktop-entry` commands print it too). `url:` must be `https://` (plain `http://` only for `localhost`, `127.0.0.1` or `::1`, for tests). There is no command-line way to clear the download cache; the window has **Clear download cache…** in the Source menu.
 Settings live in `data/` beside the program (or a per-user folder if that is not writable).
-`WSLauncher.exe` is a window program, so cmd and PowerShell do not wait for its text modes and the exit code cannot be read from the prompt. In cmd run `start /wait "" WSLauncher.exe --self-check` and then `echo %ERRORLEVEL%`. In PowerShell run `$p = Start-Process -FilePath .\WSLauncher.exe -ArgumentList '--self-check' -Wait -PassThru; $p.ExitCode`. The text it prints shows only in the console it started from; add `-RedirectStandardOutput` and `-RedirectStandardError` to capture it. (Not run on Windows.) Started from Explorer with no console, a window that cannot be created shows a message box with the error. `--self-check` runs ten checks on Linux (nine elsewhere) and fails on Linux when the build has no embedded game starter. The usage text ends with a copyright, no-warranty and AGPL-3.0-only notice; `--version` stays one line.
+`WSLauncher.exe` is a window program, so cmd and PowerShell do not wait for its text modes and the exit code cannot be read from the prompt. In cmd run `start /wait "" WSLauncher.exe --self-check` and then `echo %ERRORLEVEL%`. In PowerShell run `$p = Start-Process -FilePath .\WSLauncher.exe -ArgumentList '--self-check' -Wait -PassThru; $p.ExitCode`. The text it prints shows only in the console it started from; add `-RedirectStandardOutput` and `-RedirectStandardError` to capture it. (Not run on Windows.) Started from Explorer with no console, a window that cannot be created shows a message box with the error. `--self-check` runs ten checks on Linux and macOS (nine on Windows) and fails on Linux and macOS when the build has no embedded game starter. The usage text ends with a copyright, no-warranty and AGPL-3.0-only notice; `--version` stays one line.
 Developer helpers: `--ui-demo` (fake backend), `WSLAUNCHER_WINDOW_POS`, `WSLAUNCHER_SCREENSHOT`, `WSLAUNCHER_EXIT_AFTER_FRAMES`, `WSLAUNCHER_DEMO_SCRIPT` (its word `about` opens the About panel), `WSLAUNCHER_STAGE_MS` (finite values above 0 only, else 700), and at build time `WSLAUNCHER_SETUP_ALLOW_STALE_PAYLOAD=1` (lets the setup build with an older launcher `.exe`). The launcher sets `WSLAUNCHER_START` itself on the game it starts (Linux), so Exit can find it again; never set it.
 
 ## Test
