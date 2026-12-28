@@ -26,9 +26,23 @@ Download from the [latest release](https://github.com/chaosfox26/ws-launcher/rel
 | `WSLauncher-linux-x86_64` | Linux (glibc 2.28 or newer, Wayland or X11): `chmod +x`, then run it. |
 | `SHA256SUMS` | Checksums of every file: `sha256sum -c SHA256SUMS`. |
 
-On a Mac there is no download yet: [build it yourself](launcher-rs/README.md#macos).
+### macOS: build it yourself
 
-Then press **Install** (about 17.7 GB, resumable) or point **Game Directory** at a WildStar folder you already have. Step by step: [the website](https://chaosfox26.github.io/ws-launcher/).
+There is no Mac download yet. On a Mac with Apple Silicon, with [Homebrew](https://brew.sh) and [Rust](https://rustup.rs) installed:
+
+```
+brew install mingw-w64
+rustup target add aarch64-apple-darwin x86_64-pc-windows-gnu
+cd launcher-rs
+./build.sh
+dist/WSLauncher
+```
+
+Every step from a fresh Mac, and what the first Play downloads: [launcher README](launcher-rs/README.md#macos).
+
+### Install and play
+
+Press **Install** (about 17.7 GB, resumable) or point **Game Directory** at a WildStar folder you already have. Step by step: [the website](https://chaosfox26.github.io/ws-launcher/).
 
 ## Get the game files without the launcher
 

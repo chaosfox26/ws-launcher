@@ -19,7 +19,7 @@ Failures and open items: [notes/FAILURES.md](notes/FAILURES.md).
 ## Build
 
 ```
-./build.sh          # Windows first, then Linux (which embeds the Windows exe as its Proton game starter) -> dist/
+./build.sh          # Windows first, then Linux (which embeds the Windows exe as its Proton game starter) -> dist/; on a Mac: the macOS program, see macOS below
 ```
 Needs these tools on the build machine: the Rust toolchain (rustup, stable, targets `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-gnu`; tested with rustc 1.100.1, and the project keeps no `rust-toolchain.toml` on purpose), MinGW-w64 GCC
 (`x86_64-w64-mingw32-gcc`, `windres`), `cargo-zigbuild` and `zig` for the Linux target (it links against glibc 2.28; Arch/CachyOS: `sudo pacman -S cargo-zigbuild`), the binutils tools `objdump`, `readelf` and `strings`, and `flock`.
@@ -32,16 +32,33 @@ folder picker uses xdg-desktop-portal, else kdialog, else zenity. HTTPS trusts t
 
 ## macOS
 
-There is no macOS download yet, and `build.sh` does not build this one. Build it on a Mac with Rust and Apple's command line tools. It embeds the Windows launcher as its game starter, so first get `WSLauncher.exe` (from `./build.sh` on Linux, or `WSLauncher-windows-x86_64.exe` from a release):
+There is no macOS download yet, so build it on a Mac with Apple Silicon. You need [Homebrew](https://brew.sh) and about 5 GB of free space for the tools and the build.
 
-```
-WSLAUNCHER_HELPER_EXE=/full/path/to/WSLauncher.exe cargo build --release --locked -p wslauncher
-target/release/WSLauncher --self-check
-```
+1. Install the tools (once):
 
-- For an Intel Mac add `--target x86_64-apple-darwin` (from an Apple Silicon Mac, after `rustup target add x86_64-apple-darwin`).
-- If the linker says `unknown architecture`, the macOS SDK is newer than your Rust toolchain knows: point `SDKROOT` at an older SDK.
-- **First Play:** downloads Wine Staging 11.23 and DXVK 1.10.3 (about 230 MB) from their GitHub releases, checks their SHA-256 and sets them up in `data/wine`. Keep 2 GB free; about 1.3 GB stays in use. An Apple Silicon Mac also needs Rosetta (`softwareupdate --install-rosetta`).
+   ```
+   xcode-select --install                                               # Apple's command line tools
+   brew install mingw-w64                                               # builds the Windows game starter that the program embeds
+   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh       # Rust; open a new terminal afterwards
+   rustup target add aarch64-apple-darwin x86_64-pc-windows-gnu
+   softwareupdate --install-rosetta                                     # needed to play, not to build
+   ```
+
+2. Build, from the top of the repository:
+
+   ```
+   cd launcher-rs
+   ./build.sh
+   ```
+
+3. Start it: `dist/WSLauncher`. Settings, logs and Wine go into `dist/data`; a later build leaves that folder alone.
+
+Without MinGW, embed a finished Windows exe of the same version instead: `WSLAUNCHER_HELPER_EXE=/path/to/WSLauncher.exe ./build.sh`.
+
+- When the newest macOS SDK is too new for the Rust toolchain, the script uses an older installed one; `SDKROOT` overrides that.
+- It checks that the program is for macOS 11 or later, needs only libraries that are part of macOS, is signed (ad hoc), passes `--self-check` and holds no folder names of your machine. Only a Mac can build it, and a Mac does not build the Linux program or the Windows installer.
+- For an Intel Mac use cargo: `WSLAUNCHER_HELPER_EXE=/full/path/to/WSLauncher.exe cargo build --release --locked -p wslauncher --target x86_64-apple-darwin`.
+- **First Play:** downloads Wine Staging 11.23 and DXVK 1.10.3 (about 230 MB) from their GitHub releases, checks their SHA-256 and sets them up in `data/wine`. Keep 2 GB free; about 1.3 GB stays in use.
 - **Logs:** `data/logs/wine.txt`.
 - **Tested:** on one Apple Silicon Mac: a full install from the CDN, first Play from an empty data folder, login and character creation, and closing the game with the launcher. The Intel build passed `--self-check` under Rosetta; it has not run on a real Intel Mac.
 - **Not done:** a signed `.app`. macOS may refuse to open a copy that was downloaded in a browser.
