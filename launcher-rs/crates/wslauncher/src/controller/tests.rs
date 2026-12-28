@@ -281,6 +281,10 @@ impl H {
                 lock(&r).clone()
             });
         }
+        #[cfg(target_os = "macos")]
+        {
+            opts.wine = Arc::new(FakeWine::new(true, Ok(())));
+        }
         tweak(&mut opts);
 
         let w = wakes.clone();
@@ -3400,4 +3404,135 @@ mod linux {
             ]
         );
     }
+}
+
+// ---- Wine (macOS) ------------------------------------------------------------------------------------
+
+/// Stands in for the real Wine setup: no download, no processes.
+#[cfg(target_os = "macos")]
+struct FakeWine {
+    ready: std::sync::atomic::AtomicBool,
+    result: Result<(), String>,
+    installs: AtomicUsize,
+}
+
+#[cfg(target_os = "macos")]
+impl FakeWine {
+    fn new(ready: bool, result: Result<(), String>) -> FakeWine {
+        FakeWine {
+            ready: ready.into(),
+            result,
+            installs: AtomicUsize::new(0),
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl WineOps for FakeWine {
+    fn is_ready(&self, _data_root: &Path) -> bool {
+        self.ready.load(Ordering::SeqCst)
+    }
+    fn install(
+        &self,
+        _data_root: &Path,
+        progress: &dyn Fn(f64, &str),
+        _cancel: &wslauncher_core::CancelToken,
+    ) -> Result<(), String> {
+        self.installs.fetch_add(1, Ordering::SeqCst);
+        progress(50.0, "Downloading Wine");
+        if self.result.is_ok() {
+            self.ready.store(true, Ordering::SeqCst);
+        }
+        self.result.clone()
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn with_wine(game: &Path, wine: Arc<FakeWine>) -> H {
+    let config = format!(
+        r#"{{"GameDirectory":{}}}"#,
+        serde_json_string(&game.to_string_lossy())
+    );
+    H::build(Some(&config), false, move |opts| opts.wine = wine)
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_first_play_sets_wine_up_and_then_starts_the_game_once() {
+    let game = tempfile::tempdir().unwrap();
+    make_client(game.path());
+    let wine = Arc::new(FakeWine::new(false, Ok(())));
+    let mut h = with_wine(game.path(), wine.clone());
+    h.send(Command::Play);
+    assert!(h.toast().starts_with("Launching WildStar"));
+    assert_eq!(lock(&h.plays).len(), 1);
+    h.send(Command::Play);
+    h.toast();
+    assert_eq!(lock(&h.plays).len(), 2);
+    assert_eq!(wine.installs.load(Ordering::SeqCst), 1, "set up once");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_failed_wine_setup_is_said_starts_nothing_and_can_be_tried_again() {
+    let game = tempfile::tempdir().unwrap();
+    make_client(game.path());
+    let wine = Arc::new(FakeWine::new(false, Err("no internet".into())));
+    let mut h = with_wine(game.path(), wine.clone());
+    for n in 1..=2 {
+        h.send(Command::Play);
+        assert_eq!(h.toast(), "Wine setup failed: no internet");
+        h.until(|e| matches!(e, Event::State(s) if !s.installing));
+        assert_eq!(wine.installs.load(Ordering::SeqCst), n);
+    }
+    assert!(lock(&h.plays).is_empty());
+}
+
+/// The real thing, for a Mac with a desktop session: downloads Wine (230 MB) into a temporary data folder,
+/// starts the game, leaves it running for 40 seconds and closes the launcher, which must close the game.
+/// `WSLAUNCHER_TEST_GAME=<game folder> WSLAUNCHER_HELPER_EXE=<exe> cargo test real_wine -- --ignored --nocapture`
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "downloads Wine and starts the real game"]
+fn real_wine_from_nothing_to_a_running_game_and_back() {
+    let game = PathBuf::from(std::env::var_os("WSLAUNCHER_TEST_GAME").expect("the game folder"));
+    let config = format!(
+        r#"{{"GameDirectory":{}}}"#,
+        serde_json_string(&game.to_string_lossy())
+    );
+    let h = H::build(Some(&config), false, |opts| {
+        let real = ControllerOptions::with_portable(opts.portable.clone(), None);
+        opts.play = real.play;
+        opts.stop_games = real.stop_games;
+        opts.wine = real.wine;
+    });
+    let launch_log = h.data().join("runtime").join("launch.log");
+    let began = std::time::Instant::now();
+    h.send(Command::Play);
+    // longer than `WAIT`: poll the events until the first toast
+    let toast = loop {
+        match h.link.evt_rx.recv_timeout(Duration::from_secs(600)) {
+            Ok(Event::Toast(t)) => break t,
+            Ok(Event::Progress(p)) => eprintln!("{:5.1}% {}", p.percent, p.label),
+            Ok(_) => {}
+            Err(e) => panic!("no answer: {e}"),
+        }
+    };
+    eprintln!("{toast} (after {:?})", began.elapsed());
+    assert!(toast.starts_with("Launching WildStar"), "{toast}");
+    std::thread::sleep(Duration::from_secs(40));
+    let log = std::fs::read_to_string(&launch_log).unwrap();
+    eprintln!("{log}");
+    assert!(log.contains("window shown"), "{log}");
+    assert!(!log.contains("client exited"), "{log}");
+    let wine = || {
+        let ps = std::process::Command::new("/usr/bin/pgrep")
+            .args(["-f", &h.data().join("wine").to_string_lossy()])
+            .output()
+            .unwrap();
+        String::from_utf8(ps.stdout).unwrap()
+    };
+    assert!(!wine().is_empty(), "Wine is running");
+    h.send(Command::Close);
+    wait_until("Wine is gone", || wine().is_empty());
 }

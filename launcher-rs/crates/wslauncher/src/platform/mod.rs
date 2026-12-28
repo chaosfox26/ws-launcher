@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 #[cfg(target_os = "linux")]
 pub mod linux;
+#[cfg(target_os = "macos")]
+pub mod macos;
 #[cfg(windows)]
 pub mod windows;
 
@@ -18,12 +20,12 @@ pub struct PlayRequest {
     /// The launcher's data folder (Portable root).
     #[cfg_attr(windows, allow(dead_code))]
     pub data_root: PathBuf,
-    /// Linux: the resolved Proton folder (contains `proton`). Empty on Windows.
-    #[cfg_attr(windows, allow(dead_code))]
+    /// Linux: the resolved Proton folder (contains `proton`). Empty elsewhere.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub proton_dir: String,
     /// Linux: the saved ProtonPrefix ("" = `<data_root>/proton`, or `<per-user data folder>/proton` when the data
-    /// folder refuses the symbolic links Proton needs, see `linux::storage`). Empty on Windows.
-    #[cfg_attr(windows, allow(dead_code))]
+    /// folder refuses the symbolic links Proton needs, see `linux::storage`). Empty elsewhere.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub proton_prefix: String,
 }
 
@@ -56,6 +58,8 @@ pub const HAS_PROTON: bool = cfg!(target_os = "linux");
 pub fn stop_started_games() {
     #[cfg(target_os = "linux")]
     linux::play::stop_started();
+    #[cfg(target_os = "macos")]
+    macos::play::stop_started();
     #[cfg(windows)]
     windows::play::stop_started();
 }
@@ -152,18 +156,22 @@ fn open_with(tries: &[&[&str]], url: &str) -> Result<(), String> {
 }
 
 /// Start the game detached (SPEC-B 3). `Ok(())` once it was spawned; `Err(text)` is shown as a toast.
-/// Linux goes through Proton, Windows calls `CreateProcessW` directly. The controller calls this
+/// Linux goes through Proton, macOS through Wine, Windows calls `CreateProcessW` directly. The controller calls this
 /// through `ControllerOptions::play`, so tests can replace it with a recorder.
 pub fn play(req: &PlayRequest) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
         linux::play::play(req)
     }
+    #[cfg(target_os = "macos")]
+    {
+        macos::play::play(req)
+    }
     #[cfg(windows)]
     {
         windows::play::play(req)
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     {
         let _ = req;
         Err("Play is not supported on this platform.".to_string())

@@ -51,6 +51,11 @@ pub fn run(sink: &dyn Sink) -> i32 {
     code
 }
 
+#[cfg(target_os = "linux")]
+use crate::platform::linux::runtime as starter_runtime;
+#[cfg(target_os = "macos")]
+use crate::platform::macos::runtime as starter_runtime;
+
 /// Windows only: running under Wine/Proton is noted and changes nothing else (the build still behaves as
 /// Windows: direct start, no Proton).
 #[cfg(windows)]
@@ -72,7 +77,7 @@ pub fn run_checks() -> Vec<Check> {
 
 /// The checks against a given data folder (tests pass a temporary one, so they never touch the real one).
 fn run_checks_with(portable: &Portable) -> Vec<Check> {
-    #[allow(unused_mut)] // only the Linux build adds the game starter check
+    #[allow(unused_mut)] // only the Linux and macOS builds add the game starter check
     let mut checks = vec![
         check("platform", platform_name),
         check("exe", current_exe),
@@ -84,8 +89,8 @@ fn run_checks_with(portable: &Portable) -> Vec<Check> {
         check("hide cdn host", hide_host),
         check("play command line", play_command_line),
     ];
-    // Without a game starter every Play on the Linux build fails, so a build without one must not pass.
-    #[cfg(target_os = "linux")]
+    // Without a game starter every Play on Linux and macOS fails, so a build without one must not pass.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     checks.push(check("game starter", game_starter));
     checks
 }
@@ -351,15 +356,15 @@ fn play_command_line() -> Result<String, String> {
     Ok("12 tokens, the line starts with /auth".to_string())
 }
 
-/// Linux: the Windows game starter that Proton runs (`--launch`) must be inside this build. It is written to
+/// Linux and macOS: the Windows game starter that Proton or Wine runs (`--launch`) must be inside this build. It is written to
 /// a scratch folder the same way Play writes it, then looked at; a build without one fails here instead
 /// of passing and then failing every Play.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn game_starter() -> Result<String, String> {
-    game_starter_with(crate::platform::linux::runtime::ensure_helper)
+    game_starter_with(starter_runtime::ensure_helper)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn game_starter_with(
     ensure: impl FnOnce(&Path) -> Result<PathBuf, String>,
 ) -> Result<String, String> {
@@ -393,15 +398,15 @@ mod tests {
     fn every_check_passes_here() {
         let tmp = tempfile::tempdir().unwrap();
         let checks = run_checks_with(&temp_portable(&tmp));
-        #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+        #[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(unused_mut))]
         let mut failures: Vec<_> = checks
             .iter()
             .filter_map(|c| c.result.as_ref().err().map(|e| format!("{}: {e}", c.name)))
             .collect();
         // A dev build (no WSLAUNCHER_HELPER_EXE) has no game starter, and the self-check must say so. That is
         // the one failure allowed here, and it is announced loudly so it is never mistaken for a pass.
-        #[cfg(target_os = "linux")]
-        if !crate::platform::linux::runtime::has_embedded_helper()
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if !super::starter_runtime::has_embedded_helper()
             && std::env::var_os("WSLAUNCHER_HELPER_PATH").is_none()
         {
             let before = failures.len();
@@ -488,10 +493,10 @@ mod tests {
         );
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn the_game_starter_check_fails_without_a_starter_and_passes_with_one() {
-        use crate::platform::linux::runtime::{ensure_helper_with, NO_HELPER};
+        use super::starter_runtime::{ensure_helper_with, NO_HELPER};
         // No helper compiled in (empty bytes): a failure that names the cause.
         let e = game_starter_with(|d| ensure_helper_with(d, b"")).unwrap_err();
         assert_eq!(e, NO_HELPER);

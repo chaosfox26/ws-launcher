@@ -1,6 +1,6 @@
 //! Build script of the launcher.
 //!
-//! Linux build: embeds the Windows build of this same program (the "game starter" that Proton runs with
+//! Linux and macOS builds: embed the Windows build of this same program (the "game starter" that Proton or Wine runs with
 //! `--launch`). `build.sh` builds the Windows binary first and passes its path in `WSLAUNCHER_HELPER_EXE`; this
 //! script copies it to `OUT_DIR/helper.exe`, which `platform/linux/runtime.rs` includes with
 //! `include_bytes!`. Without `WSLAUNCHER_HELPER_EXE` (a dev build) an empty file is written and the program says
@@ -17,7 +17,7 @@ fn main() {
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     let source = env::var_os("WSLAUNCHER_HELPER_EXE").filter(|v| !v.is_empty());
 
-    if target_os != "linux" {
+    if target_os != "linux" && target_os != "macos" {
         fs::write(&out, b"").expect("write empty helper.exe");
         if target_os == "windows" {
             embed_windows_icon();
