@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 #[cfg(target_os = "linux")]
 pub mod linux;
+#[cfg(target_os = "macos")]
+pub mod macos;
 #[cfg(windows)]
 pub mod windows;
 
@@ -18,12 +20,12 @@ pub struct PlayRequest {
     /// The launcher's data folder (Portable root).
     #[cfg_attr(windows, allow(dead_code))]
     pub data_root: PathBuf,
-    /// Linux: the resolved Proton folder (contains `proton`). Empty on Windows.
-    #[cfg_attr(windows, allow(dead_code))]
+    /// Linux: the resolved Proton folder (contains `proton`). Empty elsewhere.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub proton_dir: String,
     /// Linux: the saved ProtonPrefix ("" = `<data_root>/proton`, or `<per-user data folder>/proton` when the data
-    /// folder refuses the symbolic links Proton needs, see `linux::storage`). Empty on Windows.
-    #[cfg_attr(windows, allow(dead_code))]
+    /// folder refuses the symbolic links Proton needs, see `linux::storage`). Empty elsewhere.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub proton_prefix: String,
 }
 
@@ -56,13 +58,15 @@ pub const HAS_PROTON: bool = cfg!(target_os = "linux");
 pub fn stop_started_games() {
     #[cfg(target_os = "linux")]
     linux::play::stop_started();
+    #[cfg(target_os = "macos")]
+    macos::play::stop_started();
     #[cfg(windows)]
     windows::play::stop_started();
 }
 
 /// Open an `https://` page in the default browser (the Register button). Only `https://` addresses
 /// are accepted. Linux tries `xdg-open`, then `gio open`, then `kde-open` (and can take a couple of
-/// seconds to be sure one worked); Windows asks the shell.
+/// seconds to be sure one worked); macOS uses `open`; Windows asks the shell.
 pub fn open_url(url: &str) -> Result<(), String> {
     if !url.starts_with("https://") {
         return Err("not an https address".to_string());
@@ -72,11 +76,15 @@ pub fn open_url(url: &str) -> Result<(), String> {
         let tries: [&[&str]; 3] = [&["xdg-open"], &["gio", "open"], &["kde-open"]];
         open_with(&tries, url)
     }
+    #[cfg(target_os = "macos")]
+    {
+        open_with(&[&["/usr/bin/open"]], url)
+    }
     #[cfg(windows)]
     {
         windows::sys::shell_open(url)
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     {
         Err("opening a browser is not supported on this platform".to_string())
     }
@@ -84,17 +92,22 @@ pub fn open_url(url: &str) -> Result<(), String> {
 
 /// How long an opener may run before it counts as "the browser is opening" (some openers stay in the
 /// foreground for as long as the browser lives), and how often it is looked at meanwhile.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 const OPENER_WINDOW: std::time::Duration = std::time::Duration::from_secs(2);
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 const OPENER_POLL: std::time::Duration = std::time::Duration::from_millis(25);
 
-/// Linux: run the openers in order until one works. Each entry is a program and its leading arguments;
+#[cfg(target_os = "linux")]
+const NO_OPENER: &str = "no xdg-open, gio or kde-open found";
+#[cfg(target_os = "macos")]
+const NO_OPENER: &str = "the open command was not found";
+
+/// Linux and macOS: run the openers in order until one works. Each entry is a program and its leading arguments;
 /// the address is appended. An opener that exits with success is done; one that exits with an error is
 /// remembered and the next is tried; one still running after `OPENER_WINDOW` counts as working (and is
 /// reaped in the background, so it never lingers as a zombie). Takes up to about 2 s per opener, so
 /// callers must not run it where something waits.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn open_with(tries: &[&[&str]], url: &str) -> Result<(), String> {
     use std::process::{Command, Stdio};
     use std::time::Instant;
@@ -139,29 +152,33 @@ fn open_with(tries: &[&[&str]], url: &str) -> Result<(), String> {
             }
         }
     }
-    Err(last_failure.unwrap_or_else(|| "no xdg-open, gio or kde-open found".to_string()))
+    Err(last_failure.unwrap_or_else(|| NO_OPENER.to_string()))
 }
 
 /// Start the game detached (SPEC-B 3). `Ok(())` once it was spawned; `Err(text)` is shown as a toast.
-/// Linux goes through Proton, Windows calls `CreateProcessW` directly. The controller calls this
+/// Linux goes through Proton, macOS through Wine, Windows calls `CreateProcessW` directly. The controller calls this
 /// through `ControllerOptions::play`, so tests can replace it with a recorder.
 pub fn play(req: &PlayRequest) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
         linux::play::play(req)
     }
+    #[cfg(target_os = "macos")]
+    {
+        macos::play::play(req)
+    }
     #[cfg(windows)]
     {
         windows::play::play(req)
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     {
         let _ = req;
         Err("Play is not supported on this platform.".to_string())
     }
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
@@ -188,7 +205,7 @@ mod tests {
     fn a_missing_program_gives_the_not_found_text() {
         assert_eq!(
             open_with(&[&["wsl-no-such-opener-program"]], URL),
-            Err("no xdg-open, gio or kde-open found".to_string())
+            Err(NO_OPENER.to_string())
         );
     }
 

@@ -24,6 +24,8 @@ pub mod space;
 #[cfg(test)]
 mod tests;
 pub mod texts;
+#[cfg(target_os = "macos")]
+mod wine;
 
 use crate::model::{
     Command, Event, HostOp, HostReply, HostRequest, HostResult, ProgressMsg, State, UiLink,
@@ -47,6 +49,8 @@ use wslauncher_core::CancelToken;
 
 #[cfg(target_os = "linux")]
 pub use proton::{AppMenuFn, ProtonOps};
+#[cfg(target_os = "macos")]
+pub use wine::WineOps;
 
 /// Called whenever an `Event` was queued, so the window repaints.
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
@@ -90,6 +94,9 @@ pub struct ControllerOptions {
     /// Linux: write or remove the desktop entry for (`in app menu`, `look`). Real: `desktop_entry::sync`.
     #[cfg(target_os = "linux")]
     pub app_menu_sync: AppMenuFn,
+    /// macOS: the Wine that Play uses. Real: `platform::macos::wine`.
+    #[cfg(target_os = "macos")]
+    pub wine: Arc<dyn WineOps>,
 }
 
 impl ControllerOptions {
@@ -118,6 +125,8 @@ impl ControllerOptions {
             proton: Arc::new(proton::RealProton),
             #[cfg(target_os = "linux")]
             app_menu_sync: proton::real_app_menu_sync(),
+            #[cfg(target_os = "macos")]
+            wine: Arc::new(wine::RealWine),
         }
     }
 }

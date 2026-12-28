@@ -43,7 +43,11 @@ impl Ctl {
         let Some(proton) = self.proton_for_play(&cfg, allow_download) else {
             return;
         };
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(target_os = "macos")]
+        if !self.wine_for_play(allow_download) {
+            return;
+        }
+        #[cfg(windows)]
         let _ = allow_download;
 
         let prefix = cfg.proton_prefix().trim();

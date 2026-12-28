@@ -297,6 +297,23 @@ pub fn cache_size(bytes: u64) -> String {
     }
 }
 
+// ---- Wine (macOS only) --------------------------------------------------------------------------------
+
+#[cfg(target_os = "macos")]
+pub use macos_texts::*;
+
+#[cfg(target_os = "macos")]
+mod macos_texts {
+    pub const GETTING_WINE: &str = "Getting Wine, which runs the game on a Mac\u{2026}";
+    pub const WINE_STILL_MISSING: &str = "Wine is still not ready. Press Play to try again.";
+    pub const WINE_CANCELLED: &str = "Wine setup cancelled.";
+    pub const WINE_INTERNAL_ERROR: &str = "internal error";
+
+    pub fn wine_failed(reason: &str) -> String {
+        format!("Wine setup failed: {reason}")
+    }
+}
+
 // ---- Proton and the app menu (Linux only, SPEC-B 6.5, 7) ----------------------------------------------
 
 #[cfg(target_os = "linux")]

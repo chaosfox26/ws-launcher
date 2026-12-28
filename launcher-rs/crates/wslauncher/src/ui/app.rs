@@ -101,6 +101,8 @@ pub struct App {
     /// Notices from the folder-dialog thread (a pick that was refused); shown as toasts.
     pub(super) notice_tx: Sender<String>,
     notice_rx: Receiver<String>,
+    #[cfg(target_os = "macos")]
+    restore_watch: logic::RestoreWatch,
 }
 
 /// Fitting the fixed-size window to a screen that is shorter than it (ui-render-6). Zoom first; the
@@ -156,6 +158,8 @@ impl App {
             picking: None,
             notice_tx,
             notice_rx,
+            #[cfg(target_os = "macos")]
+            restore_watch: logic::RestoreWatch::default(),
         };
         // the window is ready: the controller pushes state, probes the CDN, shows the not-writable notice
         app.send(Command::Connected);
@@ -362,6 +366,16 @@ impl eframe::App for App {
     /// until the window came back (ui-state-10). Nothing is drawn here.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.pump_events(ctx);
+        #[cfg(target_os = "macos")]
+        {
+            let (minimized, occluded) =
+                ctx.input(|i| (i.viewport().minimized, i.viewport().occluded));
+            if self.restore_watch.restored(minimized, occluded) {
+                // the window is already up: this only corrects what egui believes
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                ctx.request_repaint();
+            }
+        }
     }
 
     /// The window is going away: give the controller time to stop the game it started (`Close`
